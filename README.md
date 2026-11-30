@@ -1,2 +1,111 @@
-# Bluetooth-Auto-
-App che integra telefonate Bluetooth, riproduzion musica Bluetooth e app in background per gli audio WhatsApp o altro input audio da Bluetooth mentre usi altre app
+# Bluetooth Auto
+
+App per autoradio Android (display orizzontale) che riunisce in una sola interfaccia
+moderna:
+
+- **Musica su Bluetooth** — riproduce i brani del dispositivo (MediaStore) e li manda
+  all'impianto collegato in A2DP, con coda, ricerca nella traccia, volume e spettro.
+- **Chiamate su Bluetooth** — tastierino, ultime chiamate e rubrica; la chiamata parte
+  dal vivavoce Bluetooth quando l'auto e' collegata.
+- **Secondo piano** — la musica continua quando usi altre app o spegni lo schermo, e si
+  comporta bene con gli **audio di WhatsApp** e delle altre app: pausa, abbassamento del
+  volume o ripresa automatica, a scelta.
+- **Dispositivi e diagnostica** — elenco degli associati con lo stato A2DP e viva voce,
+  uscita audio scelta, impostazioni Bluetooth e un report di diagnostica condivisibile.
+
+![Anteprima](anteprima.png)
+
+L'anteprima e' un rendering 1:1 dell'interfaccia (stesse coordinate e colori di
+`AutoView.java`), generata da CI a partire da `anteprima.svg`.
+
+## Interfaccia
+
+Disegnata interamente su `Canvas` nello spazio di progetto 1024x600 e scalata sul
+display reale, con:
+
+- barra in alto: nome app, pillola del dispositivo collegato (pallino verde / grigio),
+  ingranaggio impostazioni Bluetooth, tavolozza tema, orologio
+- colonna a sinistra con 4 pagine: **Musica**, **Chiamate**, **Bluetooth**, **Audio**
+- **Musica**: copertina animata, titolo, artista, album, sorgente (Bluetooth /
+  altoparlante), barra di avanzamento trascinabile, precedente / play / successivo,
+  casuale, ripeti, spettro animato e coda dei brani (scorri con il dito)
+- **Chiamate**: tastierino completo (1-9, *, 0, #), numero, cancella, pulsante verde
+  CHIAMA, elenco **Recenti** / **Rubrica** con tocco per chiamare
+- **Bluetooth**: dispositivo collegato con badge A2DP / HFP, elenco degli associati
+  (tocco per collegare o scollegare), impostazioni, attivazione e diagnostica
+- **Audio**: uscita audio, chiamate su Bluetooth, pausa o abbassamento del volume per
+  gli audio di altre app, ripresa dopo l'audio, spettro, tema e volume di sistema
+- lettore in basso sempre visibile: copertina, brano, precedente / play / successivo,
+  avanzamento, volume
+- 6 temi colore: **Blu** (predefinito), Ambra, Verde, Rosso, Viola, Ciano
+- impostazioni e tema salvati in `SharedPreferences`
+
+## Musica e secondo piano
+
+`Player.java` tiene un unico lettore per tutto il processo e `PlaybackService.java` lo
+manda in primo piano con la notifica e la `MediaSession`: cosi' la musica continua con
+lo schermo spento, con un'altra app aperta e con i comandi del volante. Quando WhatsApp
+o un'altra app prende l'audio, l'app reagisce secondo le impostazioni:
+
+| Impostazione | Effetto |
+| --- | --- |
+| Pausa per gli audio di WhatsApp | la musica si ferma durante l'audio altrui |
+| Abbassa il volume invece | il volume scende al 25% invece di fermarsi |
+| Riprendi dopo l'audio | la musica riparte quando l'altra app ha finito |
+
+Per l'audio servono i permessi **file audio** (Android 13+) e **notifiche**; senza il
+permesso dei file la pagina Musica mostra un avviso e nessun brano.
+
+## Chiamate
+
+L'app compone il numero con `ACTION_CALL` e, se l'opzione **Chiamate su Bluetooth** e'
+attiva e c'e' un vivavoce collegato, instrada l'audio della chiamata su Bluetooth
+(`setCommunicationDevice` su Android 12+, `startBluetoothSco` sulle versioni precedenti).
+
+Android **non permette alle app di terze parti** di gestire direttamente il profilo
+vivavoce (HFP): la telefonata la gestisce il telefono, l'auto fa da vivavoce. Per lo
+stesso motivo il collegamento di un dispositivo associato puo' essere rifiutato dal
+sistema: in quel caso l'app apre **Impostazioni Bluetooth**, dove il collegamento
+funziona sempre. L'elenco associati, lo stato A2DP / HFP e l'uscita audio sono invece
+letti davvero dal sistema.
+
+## Diagnostica
+
+**Bluetooth -> Diagnostica** (o la pagina Audio) produce un report con: versione Android
+e modello, stato dell'adattatore, dispositivi associati con lo stato dei profili, uscite
+audio disponibili, volume e modo audio, permessi. Il pulsante **Condividi** manda il testo
+allo sviluppatore, che con quei dati adatta l'app a un'autoradio specifica.
+
+## Build e APK
+
+L'APK viene compilato da GitHub Actions (`.github/workflows/build-apk.yml`) ad ogni push
+su `main` e pubblicato come asset della release `build-N`:
+
+- `BluetoothAuto-debug.apk` — firmato con la chiave di debug, installabile
+  direttamente sull'autoradio (Impostazioni > Sicurezza > Origini sconosciute).
+- `BluetoothAuto-release-unsigned.apk` — da firmare con la propria chiave se serve una
+  firma stabile per gli aggiornamenti.
+
+L'APK e' anche scaricabile dalla sezione Actions (artifact `BluetoothAuto-apk`).
+
+## Comandi
+
+| Elemento | Azione |
+| --- | --- |
+| pillola del dispositivo | nome del primo dispositivo collegato |
+| ingranaggio | apre le impostazioni Bluetooth di sistema |
+| tavolozza | cambia la palette (6 colori) |
+| colonna a sinistra | cambia pagina |
+| copertina / titolo | brano in riproduzione |
+| barra di avanzamento | trascina per cercare nel brano |
+| triangoli piccoli | brano precedente / successivo |
+| cerchio centrale | riproduci / pausa |
+| casuale / ripeti | ordine casuale, ripete la coda |
+| coda a destra | tocca un brano per riprodurlo, scorri per la lista |
+| tastierino | compone il numero, CHIAMA avvia la chiamata |
+| Recenti / Rubrica | elenco chiamate o contatti, tocco per chiamare |
+| elenco dispositivi | tocco per collegare o scollegare |
+| Impostazioni Bluetooth | apre la schermata di sistema |
+| Diagnostica | report condivisibile |
+| pagina Audio | uscita audio, comportamento in secondo piano, tema, volume |
+| volume in basso | trascina per il volume di sistema |

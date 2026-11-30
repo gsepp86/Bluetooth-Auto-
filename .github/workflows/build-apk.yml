@@ -1,0 +1,80 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build APK
+        run: gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Raccogli APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/BluetoothAuto-debug.apk"
+          if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "out/BluetoothAuto-release-unsigned.apk"
+          fi
+          ls -l out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BluetoothAuto-apk
+          path: out/*.apk
+
+      - name: Pubblica release con APK
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Bluetooth Auto build ${{ github.run_number }}
+          body: |
+            APK generato automaticamente dal commit ${{ github.sha }}.
+
+            `BluetoothAuto-debug.apk` e' firmato con la chiave di debug: si installa
+            direttamente sull'autoradio abilitando "Origini sconosciute".
+          files: out/*.apk
+
+      - name: Rendering anteprima PNG
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          rsvg-convert -w 2048 -h 1200 anteprima.svg -o anteprima.png
+          ls -l anteprima.png
+
+      - name: Pubblica anteprima nel repository
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add anteprima.png
+          if git diff --cached --quiet; then
+            echo "anteprima invariata"
+          else
+            git commit -m "Anteprima PNG aggiornata"
+            git push
+          fi

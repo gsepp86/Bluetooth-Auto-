@@ -23,7 +23,8 @@ L'anteprima e' un rendering 1:1 dell'interfaccia (stesse coordinate e colori di
 Disegnata interamente su `Canvas` nello spazio di progetto 1024x600 e scalata sul
 display reale, con:
 
-- barra in alto: nome app, pillola del dispositivo collegato (pallino verde / grigio),
+- barra in alto: casa (torna al launcher), Bluetooth, nome app, pillola del dispositivo
+  collegato (pallino verde / grigio), freccia indietro (chiude l'app, la musica continua),
   ingranaggio impostazioni Bluetooth, tavolozza tema, orologio
 - colonna a sinistra con 4 pagine: **Musica**, **Chiamate**, **Bluetooth**, **Audio**
 - **Musica**: copertina animata, titolo, artista, album, sorgente (Bluetooth /
@@ -37,7 +38,8 @@ display reale, con:
   gli audio di altre app, ripresa dopo l'audio, spettro, tema e volume di sistema
 - lettore in basso sempre visibile: copertina, brano, precedente / play / successivo,
   avanzamento, volume
-- 6 temi colore: **Blu** (predefinito), Ambra, Verde, Rosso, Viola, Ciano
+- 10 temi colore scelti da un pannello con l'anteprima dei colori: **Blu** (predefinito),
+  Rosso, Arancione, Ambra, Giallo, Verde, Ciano, Viola, Magenta, Acciaio
 - impostazioni e tema salvati in `SharedPreferences`
 
 ## Musica e secondo piano
@@ -92,9 +94,11 @@ L'APK e' anche scaricabile dalla sezione Actions (artifact `BluetoothAuto-apk`).
 
 | Elemento | Azione |
 | --- | --- |
+| casa (in alto a sinistra) | torna al launcher dell'autoradio |
+| freccia indietro (in alto a destra) | chiude l'app; la musica continua in secondo piano |
 | pillola del dispositivo | nome del primo dispositivo collegato |
 | ingranaggio | apre le impostazioni Bluetooth di sistema |
-| tavolozza | cambia la palette (6 colori) |
+| tavolozza | apre il pannello dei temi (10 colori) |
 | colonna a sinistra | cambia pagina |
 | copertina / titolo | brano in riproduzione |
 | barra di avanzamento | trascina per cercare nel brano |

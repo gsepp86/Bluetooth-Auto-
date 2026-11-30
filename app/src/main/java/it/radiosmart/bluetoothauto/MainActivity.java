@@ -118,6 +118,9 @@ public class MainActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (ui != null) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && ui.closeOverlay()) {
+                return true;
+            }
             if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
                 ui.nudgeVolume(5);
                 return true;

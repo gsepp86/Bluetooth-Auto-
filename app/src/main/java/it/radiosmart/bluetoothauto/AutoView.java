@@ -66,6 +66,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     private int themeIndex = 0;
     private int volume = 60;
     private boolean spectrumOn = true;
+    private boolean themePanel;
     private boolean callsBt = true;
     private int listMode = 0;
     private String dial = "";
@@ -115,8 +116,13 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     private final RectF rMiniSeek = new RectF(598f, 545f, 820f, 561f);
     private final RectF rVol = new RectF(874f, 543f, 1000f, 563f);
 
-    private final RectF rHeaderGear = new RectF(856f, 21f, 892f, 57f);
-    private final RectF rHeaderTheme = new RectF(908f, 21f, 944f, 57f);
+    private final RectF rHeaderHome = new RectF(14f, 21f, 50f, 57f);
+    private final RectF rHeaderBack = new RectF(740f, 21f, 776f, 57f);
+    private final RectF rHeaderGear = new RectF(792f, 21f, 828f, 57f);
+    private final RectF rHeaderTheme = new RectF(844f, 21f, 880f, 57f);
+    private final RectF rThemePanel = new RectF(250f, 110f, 774f, 496f);
+    private final RectF[] rThemeChip = new RectF[Theme.ALL.length];
+    private final RectF rThemeClose = new RectF(462f, 452f, 562f, 484f);
 
     private final RectF rMusicCard = new RectF(128f, 96f, 700f, 500f);
     private final RectF rArt = new RectF(148f, 128f, 368f, 348f);
@@ -215,6 +221,11 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         }
         rInfoBtn[0] = new RectF(716f, 380f, 988f, 424f);
         rInfoBtn[1] = new RectF(716f, 436f, 988f, 480f);
+        for (int i = 0; i < rThemeChip.length; i++) {
+            float x = 268f + (i % 2) * 256f;
+            float y = 180f + (i / 2) * 54f;
+            rThemeChip[i] = new RectF(x, y, x + 232f, y + 46f);
+        }
 
         loadPrefs();
         buildPaints();
@@ -496,6 +507,9 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         if (now < toastUntil) {
             drawToast(c, th);
         }
+        if (themePanel) {
+            drawThemePanel(c, th);
+        }
         c.restore();
 
         if (isShown()) {
@@ -611,8 +625,9 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         stroke.setColor(withAlpha(th.accent, 55));
         c.drawLine(108f, 78f, DW, 78f, stroke);
 
-        drawBtIcon(c, 34f, 39f, 15f, th.accent);
-        txt(c, "Bluetooth Auto", 60f, 50f, 26f, th.text, true, Paint.Align.LEFT);
+        drawHeaderButton(c, rHeaderHome, th, 0);
+        drawBtIcon(c, 74f, 39f, 10f, th.accent);
+        txtFitted(c, "Bluetooth Auto", 94f, 49f, 24f, 198f, th.text, true, Paint.Align.LEFT);
 
         BtLink.Dev dev = bt.connected();
         String name = dev != null ? dev.name : (bt.enabled() ? "Nessun dispositivo" : "Bluetooth spento");
@@ -630,9 +645,86 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         txtFitted(c, name, pill.left + 34f, 45f, 16f, pill.width() - 46f,
                 th.text, true, Paint.Align.LEFT);
 
+        drawHeaderButton(c, rHeaderBack, th, 1);
         drawGear(c, rHeaderGear.centerX(), rHeaderGear.centerY(), 14f, th.text);
         drawPalette(c, rHeaderTheme.centerX(), rHeaderTheme.centerY(), 14f, th);
-        txt(c, clockText, 1012f, 47f, 24f, th.text, true, Paint.Align.RIGHT);
+        txt(c, clockText, 1006f, 46f, 22f, th.text, true, Paint.Align.RIGHT);
+    }
+
+    private void drawHeaderButton(Canvas c, RectF r, Theme th, int kind) {
+        float rad = Math.min(r.width(), r.height()) / 2f;
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(withAlpha(0xFFFFFF, 10));
+        c.drawCircle(r.centerX(), r.centerY(), rad, fill);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(1.2f);
+        stroke.setColor(withAlpha(th.accent, 150));
+        c.drawCircle(r.centerX(), r.centerY(), rad - 1f, stroke);
+        if (kind == 0) {
+            drawHome(c, r.centerX(), r.centerY() - 1f, rad * 0.5f, th.text);
+        } else {
+            drawBackArrow(c, r.centerX() + 1f, r.centerY(), rad * 0.48f, th.text);
+        }
+    }
+
+    private void drawHome(Canvas c, float cx, float cy, float s, int color) {
+        Path p = new Path();
+        p.moveTo(cx, cy - s);
+        p.lineTo(cx + s, cy - s * 0.02f);
+        p.lineTo(cx - s, cy - s * 0.02f);
+        p.close();
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(color);
+        c.drawPath(p, fill);
+        c.drawRect(cx - s * 0.68f, cy - s * 0.04f, cx + s * 0.68f, cy + s * 0.9f, fill);
+    }
+
+    private void drawBackArrow(Canvas c, float cx, float cy, float s, int color) {
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(2.6f);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setColor(color);
+        Path p = new Path();
+        p.moveTo(cx + s * 0.6f, cy - s * 0.75f);
+        p.lineTo(cx - s * 0.35f, cy);
+        p.lineTo(cx + s * 0.6f, cy + s * 0.75f);
+        c.drawPath(p, stroke);
+        c.drawLine(cx - s * 0.35f, cy, cx + s * 0.8f, cy, stroke);
+        stroke.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawThemePanel(Canvas c, Theme th) {
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(0xD8000000);
+        c.drawRect(0f, 0f, DW, DH, fill);
+
+        fill.setColor(withAlpha(th.panelFill, 252));
+        c.drawRoundRect(rThemePanel, 20f, 20f, fill);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(1.4f);
+        stroke.setColor(withAlpha(th.accent, 180));
+        c.drawRoundRect(rThemePanel, 20f, 20f, stroke);
+
+        txt(c, "Tema colori", 512f, 156f, 24f, th.text, true, Paint.Align.CENTER);
+
+        for (int i = 0; i < rThemeChip.length; i++) {
+            Theme t = Theme.ALL[i];
+            RectF r = rThemeChip[i];
+            boolean sel = i == themeIndex;
+            fill.setColor(withAlpha(t.accent, sel ? 70 : 22));
+            c.drawRoundRect(r, 12f, 12f, fill);
+            stroke.setStrokeWidth(sel ? 2f : 1.1f);
+            stroke.setColor(withAlpha(t.accent, sel ? 240 : 130));
+            c.drawRoundRect(r, 12f, 12f, stroke);
+            fill.setColor(t.accent2);
+            c.drawCircle(r.left + 26f, r.centerY(), 11f, fill);
+            fill.setColor(t.accent);
+            c.drawCircle(r.left + 44f, r.centerY(), 11f, fill);
+            txt(c, t.name, r.left + 64f, r.centerY() + 6f, 17f,
+                    sel ? t.accent : th.text, true, Paint.Align.LEFT);
+        }
+
+        button(c, rThemeClose, th, "Chiudi", false);
     }
 
     private void drawRail(Canvas c, Theme th) {
@@ -1595,14 +1687,37 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     }
 
     private void tap(float x, float y, boolean longPress) {
+        if (themePanel) {
+            for (int i = 0; i < rThemeChip.length; i++) {
+                if (rThemeChip[i].contains(x, y)) {
+                    themeIndex = i;
+                    buildPaints();
+                    savePrefs();
+                    themePanel = false;
+                    invalidate();
+                    return;
+                }
+            }
+            if (rThemeClose.contains(x, y) || !rThemePanel.contains(x, y)) {
+                themePanel = false;
+                invalidate();
+            }
+            return;
+        }
+        if (rHeaderHome.contains(x, y)) {
+            goLauncher();
+            return;
+        }
+        if (rHeaderBack.contains(x, y)) {
+            closeApp();
+            return;
+        }
         if (rHeaderGear.contains(x, y)) {
             openBtSettings();
             return;
         }
         if (rHeaderTheme.contains(x, y)) {
-            themeIndex = (themeIndex + 1) % Theme.ALL.length;
-            buildPaints();
-            savePrefs();
+            themePanel = true;
             invalidate();
             return;
         }
@@ -1816,9 +1931,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
                 spectrumOn = !spectrumOn;
                 savePrefs();
             } else if (i == 6) {
-                themeIndex = (themeIndex + 1) % Theme.ALL.length;
-                buildPaints();
-                savePrefs();
+                themePanel = true;
             }
             invalidate();
             return true;
@@ -1855,6 +1968,15 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     // Comandi esterni (tasti e activity)
     // ------------------------------------------------------------------
 
+    public boolean closeOverlay() {
+        if (themePanel) {
+            themePanel = false;
+            invalidate();
+            return true;
+        }
+        return false;
+    }
+
     public void togglePlay() {
         player.toggle();
         invalidate();
@@ -1878,6 +2000,25 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     public void prevTrack() {
         player.prev();
         invalidate();
+    }
+
+    private void goLauncher() {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory(Intent.CATEGORY_HOME);
+            i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void closeApp() {
+        try {
+            if (ctx instanceof MainActivity) {
+                ((MainActivity) ctx).finish();
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void dialNow(String number) {

@@ -197,21 +197,58 @@ public final class AudioIo {
         }
     }
 
-    public static String routeName(Context c) {
+    public static Out bluetoothOutput(Context c) {
         for (Out o : outputs(c)) {
             if (o.bluetooth) {
-                return o.name;
+                return o;
             }
         }
-        return "Altoparlante";
+        return null;
+    }
+
+    public static Out speakerOutput(Context c) {
+        for (Out o : outputs(c)) {
+            if (o.info.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                return o;
+            }
+        }
+        return null;
+    }
+
+    public static Out scoOutput(Context c) {
+        for (Out o : outputs(c)) {
+            if (o.info.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                return o;
+            }
+        }
+        return null;
+    }
+
+    public static String routeName(Context c) {
+        Out bt = bluetoothOutput(c);
+        if (bt != null) {
+            return bt.name;
+        }
+        Out spk = speakerOutput(c);
+        return spk != null ? spk.name : "Altoparlante";
     }
 
     public static String diagnostics(Context c) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Uscite audio:\n");
-        for (Out o : outputs(c)) {
+        List<Out> outs = outputs(c);
+        sb.append("Uscite audio (").append(outs.size()).append("):\n");
+        for (Out o : outs) {
             sb.append("- ").append(o.name).append(" (").append(label(o.info.getType()))
-                    .append(o.bluetooth ? ", bluetooth" : "").append(")\n");
+                    .append(o.bluetooth ? ", bluetooth" : "").append(", id ")
+                    .append(o.info.getId()).append(")\n");
+        }
+        if (bluetoothOutput(c) == null) {
+            sb.append("Uscita Bluetooth: assente (audio sull'altoparlante)\n");
+        } else {
+            sb.append("Uscita Bluetooth: presente\n");
+        }
+        if (scoOutput(c) == null) {
+            sb.append("Canale chiamate Bluetooth: non disponibile\n");
         }
         AudioManager am = am(c);
         if (am != null) {

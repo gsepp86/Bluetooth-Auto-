@@ -82,6 +82,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     private boolean callsLoaded;
     private final List<AudioIo.Out> outputs = new ArrayList<AudioIo.Out>();
     private long outputsStamp;
+    private boolean hasSco;
 
     private int plOffset;
     private int listOffset;
@@ -117,6 +118,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     private final RectF rVol = new RectF(874f, 543f, 1000f, 563f);
 
     private final RectF rHeaderHome = new RectF(14f, 21f, 50f, 57f);
+    private final RectF rHeaderPill = new RectF(300f, 20f, 640f, 58f);
     private final RectF rHeaderBack = new RectF(740f, 21f, 776f, 57f);
     private final RectF rHeaderGear = new RectF(792f, 21f, 828f, 57f);
     private final RectF rHeaderTheme = new RectF(844f, 21f, 880f, 57f);
@@ -285,6 +287,8 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
 
     public void onShown() {
         bt.maybeRefresh(1200);
+        outputsStamp = 0;
+        refreshOutputs();
         if (tracks.isEmpty()) {
             refreshLibrary();
         }
@@ -414,12 +418,43 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
     }
 
     private void refreshOutputs() {
-        if (SystemClock.uptimeMillis() - outputsStamp < 1500 && !outputs.isEmpty()) {
+        if (SystemClock.uptimeMillis() - outputsStamp < 1500) {
             return;
         }
         outputsStamp = SystemClock.uptimeMillis();
         outputs.clear();
         outputs.addAll(AudioIo.outputs(ctx));
+        hasSco = AudioIo.scoOutput(ctx) != null;
+    }
+
+    private AudioIo.Out btOutput() {
+        for (AudioIo.Out o : outputs) {
+            if (o.bluetooth) {
+                return o;
+            }
+        }
+        return null;
+    }
+
+    private AudioIo.Out speakerOutput() {
+        for (AudioIo.Out o : outputs) {
+            if (o.icon == AudioIo.ICON_SPEAKER) {
+                return o;
+            }
+        }
+        return null;
+    }
+
+    private String audioOutLabel() {
+        if (player.sink() != null) {
+            return labelOfSink();
+        }
+        AudioIo.Out bt = btOutput();
+        if (bt != null) {
+            return bt.name;
+        }
+        AudioIo.Out spk = speakerOutput();
+        return spk != null ? spk.name : "Automatica";
     }
 
     private List<Calls.Entry> list() {
@@ -487,9 +522,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         c.drawOval(new RectF(-460f, 260f, 760f, 1100f), fill);
         fill.setShader(null);
 
-        if (page == PAGE_AUDIO) {
-            refreshOutputs();
-        }
+        refreshOutputs();
 
         drawHeader(c, th);
         drawRail(c, th);
@@ -601,6 +634,23 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
                 on ? th.accent : th.textDim, true, Paint.Align.CENTER);
     }
 
+    private void chipState(Canvas c, RectF r, Theme th, String s, int state) {
+        boolean on = state == 2;
+        boolean unknown = state < 0;
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(on ? withAlpha(th.accent, 60)
+                : (unknown ? withAlpha(0xFFFFFF, 6) : withAlpha(0xFFFFFF, 12)));
+        c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fill);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(1.1f);
+        stroke.setColor(on ? withAlpha(th.accent, 200)
+                : (unknown ? withAlpha(th.panelStroke, 90) : withAlpha(th.panelStroke, 160)));
+        c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, stroke);
+        txtFitted(c, s, r.centerX(), r.centerY() + 5f, 13f, r.width() - 10f,
+                on ? th.accent : withAlpha(th.textDim, unknown ? 130 : 220), true,
+                Paint.Align.CENTER);
+    }
+
     private void button(Canvas c, RectF r, Theme th, String s, boolean filled) {
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(filled ? withAlpha(th.accent, 70) : withAlpha(0xFFFFFF, 12));
@@ -630,7 +680,24 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         txtFitted(c, "Bluetooth Auto", 94f, 49f, 24f, 198f, th.text, true, Paint.Align.LEFT);
 
         BtLink.Dev dev = bt.connected();
-        String name = dev != null ? dev.name : (bt.enabled() ? "Nessun dispositivo" : "Bluetooth spento");
+        String name;
+        int dot;
+        if (!bt.available()) {
+            name = "Bluetooth assente";
+            dot = withAlpha(th.textDim, 150);
+        } else if (!bt.enabled()) {
+            name = "Bluetooth spento";
+            dot = withAlpha(th.textDim, 150);
+        } else if (dev != null) {
+            name = dev.name;
+            dot = 0xFF37E58A;
+        } else if (bt.pairedCount() > 0) {
+            name = bt.pairedCount() + " associati";
+            dot = 0xFFFFB347;
+        } else {
+            name = "Nessun dispositivo";
+            dot = withAlpha(th.textDim, 150);
+        }
         textP.setTypeface(tfBold);
         textP.setTextSize(16f);
         float w = Math.min(340f, textP.measureText(name) + 52f);
@@ -640,7 +707,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         stroke.setStrokeWidth(1.1f);
         stroke.setColor(withAlpha(dev != null ? th.accent : th.panelStroke, 180));
         c.drawRoundRect(pill, 19f, 19f, stroke);
-        fill.setColor(dev != null ? 0xFF37E58A : withAlpha(th.textDim, 140));
+        fill.setColor(dot);
         c.drawCircle(pill.left + 20f, 39f, 6f, fill);
         txtFitted(c, name, pill.left + 34f, 45f, 16f, pill.width() - 46f,
                 th.text, true, Paint.Align.LEFT);
@@ -831,11 +898,16 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         txtFitted(c, tr != null ? tr.album : "", 388f, 220f, 14f, 292f,
                 withAlpha(th.textDim, 190), false, Paint.Align.LEFT);
 
-        BtLink.Dev media = bt.audioDevice();
-        String source = media != null ? "BLUETOOTH \u00B7 " + media.name
-                : (tracks.isEmpty() ? "NESSUNA LIBRERIA" : "ALTOPARLANTE");
+        AudioIo.Out bt = btOutput();
+        String source;
+        if (bt != null) {
+            source = "BLUETOOTH \u00B7 " + bt.name;
+        } else {
+            AudioIo.Out spk = speakerOutput();
+            source = "ALTOPARLANTE" + (spk != null ? " \u00B7 " + spk.name : "");
+        }
         chip(c, new RectF(388f, 230f, 388f + Math.min(280f, 40f + source.length() * 8f), 258f),
-                th, source, media != null);
+                th, source, bt != null);
 
         int dur = player.duration();
         int pos = seeking ? seekPreview : player.position();
@@ -988,7 +1060,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         drawHandset(c, rCallBtn.left + 44f, rCallBtn.centerY(), 12f, callColor);
         txt(c, "CHIAMA", rCallBtn.left + 74f, rCallBtn.centerY() + 8f, 20f, callColor,
                 true, Paint.Align.LEFT);
-        txt(c, callsBt ? "su Bluetooth" : "su telefono", rCallBtn.right - 16f,
+        txt(c, hasSco ? "su Bluetooth" : "dall'autoradio", rCallBtn.right - 16f,
                 rCallBtn.centerY() + 6f, 12f, callColor, false, Paint.Align.RIGHT);
 
         drawPhoneList(c, th);
@@ -1093,8 +1165,8 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
 
             RectF a2 = new RectF(444f, r.centerY() - 12f, 512f, r.centerY() + 12f);
             RectF a1 = new RectF(518f, r.centerY() - 12f, 586f, r.centerY() + 12f);
-            chip(c, a2, th, "A2DP", d.audioConnected());
-            chip(c, a1, th, "HFP", d.phoneConnected());
+            chipState(c, a2, th, "A2DP", d.a2dp);
+            chipState(c, a1, th, "HFP", d.hfp);
 
             if (d.connected()) {
                 fill.setColor(0xFF37E58A);
@@ -1124,10 +1196,14 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
 
         BtLink.Dev d = bt.connected();
         if (d == null) {
-            txt(c, "Nessun dispositivo", 700f, 168f, 22f, th.text, true, Paint.Align.LEFT);
-            wrap(c, bt.enabled()
-                            ? "Apri Impostazioni Bluetooth e collega l'auto: qui compaiono A2DP e vivavoce."
-                            : "Il Bluetooth e' spento. Attivalo per collegare l'auto.",
+            txt(c, bt.pairedCount() > 0 ? bt.pairedCount() + " associati, nessun collegamento"
+                            : "Nessun dispositivo",
+                    700f, 162f, 18f, th.text, true, Paint.Align.LEFT);
+            wrap(c, !bt.enabled()
+                            ? "Il Bluetooth e' spento. Attivalo dalle Impostazioni."
+                            : (!bt.profilesReady()
+                            ? "Questa testata non espone A2DP/HFP all'app (stato n/d). Per il collegamento usa Impostazioni Bluetooth."
+                            : "Apri Impostazioni Bluetooth e collega l'auto."),
                     700f, 196f, 13f, 280f, withAlpha(th.textDim, 210), 18f);
             return;
         }
@@ -1136,12 +1212,17 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         txtFitted(c, d.address, 700f, 184f, 12f, 280f, withAlpha(th.textDim, 210), false,
                 Paint.Align.LEFT);
 
-        chip(c, new RectF(700f, 194f, 766f, 218f), th, "A2DP", d.audioConnected());
-        chip(c, new RectF(772f, 194f, 838f, 218f), th, "HFP", d.phoneConnected());
+        chipState(c, new RectF(700f, 194f, 766f, 218f), th, "A2DP", d.a2dp);
+        chipState(c, new RectF(772f, 194f, 838f, 218f), th, "HFP", d.hfp);
 
-        String route = bt.audioDevice() != null ? AudioIo.routeName(ctx) : "Altoparlante";
-        txtFitted(c, "Audio su " + route, 700f, 246f, 14f, 280f, th.textDim, false,
+        String route = "Audio su " + AudioIo.routeName(ctx);
+        txtFitted(c, route, 700f, 246f, 14f, 280f, th.textDim, false,
                 Paint.Align.LEFT);
+
+        if (!bt.profilesReady()) {
+            txtFitted(c, "stato profili n/d", 700f, 266f, 12f, 280f,
+                    withAlpha(th.textDim, 180), false, Paint.Align.LEFT);
+        }
 
         float pulse = 0.5f + 0.5f * (float) Math.sin(t * 2.2f);
         fill.setColor(withAlpha(0xFF37E58A, (int) (120 + 120 * pulse)));
@@ -1164,8 +1245,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         panel(c, rAudioCard, th, 20f);
         label(c, "AUDIO E SECONDO PIANO", 148f, 126f, th);
 
-        String outName = player.sink() != null ? labelOfSink()
-                : (bt.audioDevice() != null ? AudioIo.routeName(ctx) : "Altoparlante");
+        String outName = audioOutLabel();
 
         String[] names = {
                 "Uscita audio",
@@ -1230,10 +1310,11 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
                 running ? th.text : withAlpha(th.textDim, 190), true, Paint.Align.LEFT);
 
         BtLink.Dev d = bt.connected();
-        txtFitted(c, "Uscita: " + AudioIo.routeName(ctx), 720f, 182f, 13f, 268f,
+        txtFitted(c, "Uscita: " + audioOutLabel(), 720f, 182f, 13f, 268f,
                 withAlpha(th.textDim, 210), false, Paint.Align.LEFT);
-        txt(c, "Chiamate BT: " + (callsBt && d != null && d.phoneConnected() ? "pronte" : "spente"),
-                720f, 204f, 13f, withAlpha(th.textDim, 210), false, Paint.Align.LEFT);
+        String callState = !callsBt ? "spente" : (hasSco ? "pronte" : "canale assente");
+        txtFitted(c, "Chiamate BT: " + callState, 720f, 204f, 13f, 268f,
+                withAlpha(th.textDim, 210), false, Paint.Align.LEFT);
 
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(1f);
@@ -1244,9 +1325,11 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
                         + "continua e riprende dopo gli audio di WhatsApp o di altre app.",
                 720f, 246f, 13f, 268f, withAlpha(th.textDim, 200), 19f);
 
-        txt(c, bt.audioDevice() != null ? "A2DP collegato" : "A2DP non collegato",
-                720f, 340f, 13f, bt.audioDevice() != null ? th.accent : withAlpha(th.textDim, 180),
-                true, Paint.Align.LEFT);
+        String a2dp = !bt.profilesReady() ? "A2DP n/d su questa testata"
+                : (bt.audioDevice() != null ? "A2DP collegato" : "A2DP disponibile, nessun collegamento");
+        txtFitted(c, a2dp, 720f, 340f, 13f, 268f,
+                bt.profilesReady() && bt.audioDevice() != null ? th.accent
+                        : withAlpha(th.textDim, 180), true, Paint.Align.LEFT);
 
         button(c, rInfoBtn[0], th, "Impostazioni Bluetooth", true);
         button(c, rInfoBtn[1], th, "Impostazioni audio", false);
@@ -1712,6 +1795,10 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
             closeApp();
             return;
         }
+        if (rHeaderPill.contains(x, y)) {
+            openBtSettings();
+            return;
+        }
         if (rHeaderGear.contains(x, y)) {
             openBtSettings();
             return;
@@ -1953,6 +2040,10 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
             notice("Nessuna uscita audio rilevata");
             return;
         }
+        if (outputs.size() == 1) {
+            notice("Una sola uscita: " + outputs.get(0).name);
+            return;
+        }
         int cur = -1;
         for (int i = 0; i < outputs.size(); i++) {
             if (player.sink() != null && outputs.get(i).info.getId() == player.sink().getId()) {
@@ -2023,7 +2114,11 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
 
     private void dialNow(String number) {
         if (callsBt) {
-            AudioIo.routeCallToBluetooth(ctx);
+            if (!hasSco) {
+                notice("Chiamata dall'autoradio: canale Bluetooth assente");
+            } else if (!AudioIo.routeCallToBluetooth(ctx)) {
+                notice("Canale Bluetooth delle chiamate non disponibile");
+            }
         }
         if (ctx instanceof MainActivity) {
             ((MainActivity) ctx).dial(number);
@@ -2055,6 +2150,13 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         sb.append("\nContatti: ").append(canReadContacts() ? "consentiti" : "negati");
         sb.append("\nRegistro chiamate: ").append(canReadCallLog() ? "consentito" : "negato");
         sb.append("\nBrani nella libreria: ").append(tracks.size());
+        sb.append("\nUscite audio: ").append(outputs.size());
+        for (AudioIo.Out o : outputs) {
+            sb.append("\n  - ").append(o.name).append(o.bluetooth ? " (bluetooth)" : "")
+                    .append(", id ").append(o.info.getId());
+        }
+        sb.append("\nUscita Bluetooth: ").append(btOutput() != null ? "presente" : "assente");
+        sb.append("\nCanale chiamate Bluetooth: ").append(hasSco ? "presente" : "assente");
         sb.append("\nUscita scelta: ")
                 .append(player.sink() != null ? labelOfSink() : "automatica");
         return sb.toString();

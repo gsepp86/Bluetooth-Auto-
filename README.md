@@ -74,9 +74,30 @@ letti davvero dal sistema.
 ## Diagnostica
 
 **Bluetooth -> Diagnostica** (o la pagina Audio) produce un report con: versione Android
-e modello, stato dell'adattatore, dispositivi associati con lo stato dei profili, uscite
+e modello, stato dell'adattatore, dispositivi associati con stato dei profili, uscite
 audio disponibili, volume e modo audio, permessi. Il pulsante **Condividi** manda il testo
 allo sviluppatore, che con quei dati adatta l'app a un'autoradio specifica.
+
+Che cosa significa quello che mostra:
+
+- `n/d` — la testata non espone quel dato all'app (vedi sotto); non vuol dire "spento".
+- **Uscite audio** — tutti gli altoparlanti e le uscite Bluetooth che il sistema riporta.
+- **Profili all'app** — se A2DP e viva voce sono disponibili per l'app.
+- **Canale chiamate Bluetooth** — se esiste un'uscita Bluetooth per le telefonate.
+
+## Testate come autoradio (RK3326 / `auto_rk`)
+
+Su alcune testate Android (per esempio `auto_rk_t20`) il Bluetooth **non e' esposto
+all'app come A2DP o viva voce**: lo gestisce il firmware e l'app vede solo l'uscita
+audio (l'altoparlante, cioe' l'amplificatore dell'autoradio). In questo caso:
+
+- lo stato dei dispositivi associati resta `n/d`; l'elenco, il nome e l'indirizzo sono
+  comunque letti dal sistema;
+- la pillola in alto mostra il dispositivo collegato, altrimenti "N associati" (ambra);
+- l'uscita audio e' l'altoparlante dell'autoradio e la musica passa da li';
+- il collegamento delle auto si fa da **Impostazioni Bluetooth** (tasto ingranaggio);
+- per le telefonate l'app compone il numero, ma se il canale Bluetooth per le chiamate
+  non c'e' la chiamata resta sull'altoparlante dell'autoradio.
 
 ## Build e APK
 
@@ -96,7 +117,7 @@ L'APK e' anche scaricabile dalla sezione Actions (artifact `BluetoothAuto-apk`).
 | --- | --- |
 | casa (in alto a sinistra) | torna al launcher dell'autoradio |
 | freccia indietro (in alto a destra) | chiude l'app; la musica continua in secondo piano |
-| pillola del dispositivo | nome del primo dispositivo collegato |
+| pillola del dispositivo | stato dei dispositivi; tocco per Impostazioni Bluetooth |
 | ingranaggio | apre le impostazioni Bluetooth di sistema |
 | tavolozza | apre il pannello dei temi (10 colori) |
 | colonna a sinistra | cambia pagina |
@@ -106,7 +127,7 @@ L'APK e' anche scaricabile dalla sezione Actions (artifact `BluetoothAuto-apk`).
 | cerchio centrale | riproduci / pausa |
 | casuale / ripeti | ordine casuale, ripete la coda |
 | coda a destra | tocca un brano per riprodurlo, scorri per la lista |
-| tastierino | compone il numero, CHIAMA avvia la chiamata |
+| tastierino | compone il numero, CHIAMA avvia la chiamata (sull'autoradio se il canale Bluetooth manca) |
 | Recenti / Rubrica | elenco chiamate o contatti, tocco per chiamare |
 | elenco dispositivi | tocco per collegare o scollegare |
 | Impostazioni Bluetooth | apre la schermata di sistema |

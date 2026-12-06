@@ -35,6 +35,7 @@ public final class BtLink {
         public final int major;
         public int a2dp = -1;
         public int hfp = -1;
+        public int bond = BluetoothDevice.BOND_NONE;
 
         Dev(BluetoothDevice d, String name, String address, int major) {
             this.raw = d;
@@ -54,6 +55,10 @@ public final class BtLink {
         public boolean phoneConnected() {
             return hfp == BluetoothProfile.STATE_CONNECTED;
         }
+
+        public boolean bonded() {
+            return bond == BluetoothDevice.BOND_BONDED;
+        }
     }
 
     public interface Listener {
@@ -70,6 +75,10 @@ public final class BtLink {
     private boolean registered;
     private long lastRefresh;
     private String note = "";
+    private BluetoothProfile.ServiceListener profileListener;
+    private boolean a2dpRequested;
+    private boolean hfpRequested;
+    private long lastProfileTry;
 
     public BtLink(Context c) {
         ctx = c.getApplicationContext();
@@ -104,33 +113,46 @@ public final class BtLink {
         if (adapter == null) {
             return;
         }
-        BluetoothProfile.ServiceListener sl = new BluetoothProfile.ServiceListener() {
-            @Override
-            public void onServiceConnected(int profile, BluetoothProfile proxy) {
-                if (profile == BluetoothProfile.A2DP && proxy instanceof BluetoothA2dp) {
-                    a2dp = (BluetoothA2dp) proxy;
-                } else if (profile == BluetoothProfile.HEADSET && proxy instanceof BluetoothHeadset) {
-                    hfp = (BluetoothHeadset) proxy;
+        if (profileListener == null) {
+            profileListener = new BluetoothProfile.ServiceListener() {
+                @Override
+                public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                    if (profile == BluetoothProfile.A2DP && proxy instanceof BluetoothA2dp) {
+                        a2dp = (BluetoothA2dp) proxy;
+                    } else if (profile == BluetoothProfile.HEADSET && proxy instanceof BluetoothHeadset) {
+                        hfp = (BluetoothHeadset) proxy;
+                    }
+                    refresh();
+                    notifyListeners();
                 }
-                refresh();
-                notifyListeners();
-            }
 
-            @Override
-            public void onServiceDisconnected(int profile) {
-                if (profile == BluetoothProfile.A2DP) {
-                    a2dp = null;
-                } else if (profile == BluetoothProfile.HEADSET) {
-                    hfp = null;
+                @Override
+                public void onServiceDisconnected(int profile) {
+                    if (profile == BluetoothProfile.A2DP) {
+                        a2dp = null;
+                    } else if (profile == BluetoothProfile.HEADSET) {
+                        hfp = null;
+                    }
+                    notifyListeners();
                 }
-                notifyListeners();
-            }
-        };
+            };
+        }
+        lastProfileTry = System.currentTimeMillis();
         try {
-            adapter.getProfileProxy(ctx, sl, BluetoothProfile.A2DP);
-            adapter.getProfileProxy(ctx, sl, BluetoothProfile.HEADSET);
+            a2dpRequested = adapter.getProfileProxy(ctx, profileListener, BluetoothProfile.A2DP);
+            hfpRequested = adapter.getProfileProxy(ctx, profileListener, BluetoothProfile.HEADSET);
         } catch (Exception ignored) {
         }
+    }
+
+    /** True quando almeno un profilo (A2DP o viva voce) risponde all'app. */
+    public boolean profilesReady() {
+        return a2dp != null || hfp != null;
+    }
+
+    /** True quando il sistema ha accettato la richiesta dei profili. */
+    public boolean profilesRequested() {
+        return a2dpRequested || hfpRequested;
     }
 
     public void close() {
@@ -239,9 +261,17 @@ public final class BtLink {
     }
 
     public void maybeRefresh(long everyMs) {
-        if (System.currentTimeMillis() - lastRefresh > everyMs) {
+        long now = System.currentTimeMillis();
+        if (now - lastRefresh > everyMs) {
             refresh();
         }
+        if (!profilesReady() && now - lastProfileTry > 5000) {
+            connectProfiles();
+        }
+    }
+
+    public int pairedCount() {
+        return devs.size();
     }
 
     public void refresh() {
@@ -285,6 +315,10 @@ public final class BtLink {
                 name = "Dispositivo";
             }
             Dev dev = new Dev(d, name, addr, major);
+            try {
+                dev.bond = d.getBondState();
+            } catch (Exception ignored) {
+            }
             try {
                 if (a2dp != null) {
                     dev.a2dp = a2dp.getConnectionState(d);
@@ -372,7 +406,24 @@ public final class BtLink {
         if (state == BluetoothProfile.STATE_DISCONNECTED) {
             return "non collegato";
         }
-        return "sconosciuto";
+        return "n/d";
+    }
+
+    public String bondLabel(int bond) {
+        if (bond == BluetoothDevice.BOND_BONDED) {
+            return "associato";
+        }
+        if (bond == BluetoothDevice.BOND_BONDING) {
+            return "associazione";
+        }
+        return "non associato";
+    }
+
+    private String profileLabel(boolean requested, Object proxy) {
+        if (proxy != null) {
+            return "disponibile";
+        }
+        return requested ? "richiesto, non collegato" : "non disponibile";
     }
 
     public String diagnostics() {
@@ -389,12 +440,17 @@ public final class BtLink {
         sb.append("Dispositivi associati: ").append(devs.size()).append("\n");
         for (Dev d : devs) {
             sb.append("- ").append(d.name).append("  ").append(d.address).append("\n");
-            sb.append("   A2DP: ").append(stateLabel(d.a2dp))
+            sb.append("   ").append(bondLabel(d.bond))
+                    .append(" | A2DP: ").append(stateLabel(d.a2dp))
                     .append(" | viva voce: ").append(stateLabel(d.hfp)).append("\n");
         }
-        sb.append("\nProfili disponibili: A2DP ")
-                .append(a2dp != null ? "si" : "no")
-                .append(", viva voce ").append(hfp != null ? "si" : "no").append("\n");
+        sb.append("\nProfili all'app: A2DP ")
+                .append(profileLabel(a2dpRequested, a2dp))
+                .append(", viva voce ").append(profileLabel(hfpRequested, hfp)).append("\n");
+        if (!profilesReady()) {
+            sb.append("La testata non espone i profili A2DP/HFP all'app, quindi lo stato\n")
+                    .append("dei dispositivi resta 'n/d': si legge solo dalle uscite audio.\n");
+        }
         sb.append("\n").append(AudioIo.diagnostics(ctx));
         return sb.toString();
     }

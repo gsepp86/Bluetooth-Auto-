@@ -1258,7 +1258,7 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
         };
         String[] values = {
                 outName,
-                callsBt ? "Attivo" : "Spento",
+                callsBt ? (hasSco ? "Attivo" : "Canale assente") : "Spento",
                 player.pauseForOthers() ? "Attivo" : "Spento",
                 player.duckInsteadOfPause() ? "Attivo" : "Spento",
                 player.resumeAfterFocus() ? "Attivo" : "Spento",
@@ -2001,7 +2001,11 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
             } else if (i == 1) {
                 callsBt = !callsBt;
                 savePrefs();
-                notice(callsBt ? "Chiamate su Bluetooth" : "Chiamate su telefono");
+                if (callsBt && !hasSco) {
+                    notice("Canale Bluetooth per le chiamate non presente");
+                } else {
+                    notice(callsBt ? "Chiamate su Bluetooth" : "Chiamate su telefono");
+                }
             } else if (i == 2) {
                 player.setPauseForOthers(!player.pauseForOthers());
                 savePrefs();

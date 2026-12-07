@@ -78,72 +78,80 @@ public final class Player {
                 })
                 .build();
 
-        session = new MediaSession(c, "BluetoothAuto");
-        session.setCallback(new MediaSession.Callback() {
-            @Override
-            public void onPlay() {
-                play();
-            }
-
-            @Override
-            public void onPause() {
-                pause();
-            }
-
-            @Override
-            public void onSkipToNext() {
-                next(true);
-            }
-
-            @Override
-            public void onSkipToPrevious() {
-                prev();
-            }
-
-            @Override
-            public void onSeekTo(long pos) {
-                seekTo((int) pos);
-            }
-
-            @Override
-            public void onStop() {
-                pause();
-            }
-        });
+        MediaSession s = null;
         try {
-            session.setActive(true);
+            s = new MediaSession(c, "BluetoothAuto");
+            s.setCallback(new MediaSession.Callback() {
+                @Override
+                public void onPlay() {
+                    play();
+                }
+
+                @Override
+                public void onPause() {
+                    pause();
+                }
+
+                @Override
+                public void onSkipToNext() {
+                    next(true);
+                }
+
+                @Override
+                public void onSkipToPrevious() {
+                    prev();
+                }
+
+                @Override
+                public void onSeekTo(long pos) {
+                    seekTo((int) pos);
+                }
+
+                @Override
+                public void onStop() {
+                    pause();
+                }
+            });
+            s.setActive(true);
         } catch (Exception ignored) {
         }
+        session = s;
 
-        mp = new MediaPlayer();
-        mp.setAudioAttributes(attrs);
-        mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
-            @Override
-            public void onPrepared(MediaPlayer p) {
-                prepared = true;
-                if (playWhenReady) {
-                    startInternal();
+        MediaPlayer p = null;
+        try {
+            p = new MediaPlayer();
+            p.setAudioAttributes(attrs);
+            p.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                @Override
+                public void onPrepared(MediaPlayer player) {
+                    prepared = true;
+                    if (playWhenReady) {
+                        startInternal();
+                    }
+                    pushState();
                 }
-                pushState();
-            }
-        });
-        mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer p) {
-                playing = false;
-                next(false);
-            }
-        });
-        mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
-            @Override
-            public boolean onError(MediaPlayer p, int what, int extra) {
-                prepared = false;
-                playing = false;
-                error = "Brano non riproducibile (" + what + "/" + extra + ")";
-                pushState();
-                return true;
-            }
-        });
+            });
+            p.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer player) {
+                    playing = false;
+                    next(false);
+                }
+            });
+            p.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(MediaPlayer player, int what, int extra) {
+                    prepared = false;
+                    playing = false;
+                    error = "Brano non riproducibile (" + what + "/" + extra + ")";
+                    pushState();
+                    return true;
+                }
+            });
+        } catch (Exception e) {
+            error = "Lettore audio non disponibile";
+        }
+        mp = p;
         pushState();
     }
 
@@ -287,7 +295,7 @@ public final class Player {
     }
 
     public MediaSession.Token sessionToken() {
-        return session.getSessionToken();
+        return session != null ? session.getSessionToken() : null;
     }
 
     public int position() {
@@ -439,6 +447,10 @@ public final class Player {
         if (hasFocus) {
             return true;
         }
+        if (am == null) {
+            hasFocus = true;
+            return true;
+        }
         try {
             int r = am.requestAudioFocus(focusReq);
             hasFocus = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
@@ -452,11 +464,14 @@ public final class Player {
         if (!hasFocus) {
             return;
         }
+        hasFocus = false;
+        if (am == null) {
+            return;
+        }
         try {
             am.abandonAudioFocusRequest(focusReq);
         } catch (Exception ignored) {
         }
-        hasFocus = false;
     }
 
     private void focusChanged(int change) {
@@ -505,17 +520,19 @@ public final class Player {
     }
 
     private void startInternal() {
-        if (!requestFocus()) {
-            error = "Audio occupato: un'altra app lo sta usando";
+        if (mp == null) {
+            error = "Lettore audio non disponibile";
             playWhenReady = false;
             pushState();
             return;
+        }
+        if (!requestFocus()) {
+            error = "Riproduzione senza fuoco audio (un'altra app lo usa)";
         }
         applyVolume(duck);
         try {
             mp.start();
             playing = true;
-            error = "";
         } catch (Exception e) {
             playing = false;
             error = "Riproduzione non avviata";
@@ -541,38 +558,40 @@ public final class Player {
         Music.Track t = current();
         int pos = position();
         int dur = duration();
-        PlaybackState.Builder b = new PlaybackState.Builder();
-        b.setActions(PlaybackState.ACTION_PLAY
-                | PlaybackState.ACTION_PAUSE
-                | PlaybackState.ACTION_PLAY_PAUSE
-                | PlaybackState.ACTION_SKIP_TO_NEXT
-                | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                | PlaybackState.ACTION_SEEK_TO
-                | PlaybackState.ACTION_STOP);
-        int st;
-        if (playing) {
-            st = PlaybackState.STATE_PLAYING;
-        } else if (t != null && playWhenReady) {
-            st = PlaybackState.STATE_BUFFERING;
-        } else if (t != null) {
-            st = PlaybackState.STATE_PAUSED;
-        } else {
-            st = PlaybackState.STATE_NONE;
-        }
-        b.setState(st, pos, playing ? 1f : 0f);
-        try {
-            session.setPlaybackState(b.build());
-        } catch (Exception ignored) {
-        }
+        if (session != null) {
+            PlaybackState.Builder b = new PlaybackState.Builder();
+            b.setActions(PlaybackState.ACTION_PLAY
+                    | PlaybackState.ACTION_PAUSE
+                    | PlaybackState.ACTION_PLAY_PAUSE
+                    | PlaybackState.ACTION_SKIP_TO_NEXT
+                    | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                    | PlaybackState.ACTION_SEEK_TO
+                    | PlaybackState.ACTION_STOP);
+            int st;
+            if (playing) {
+                st = PlaybackState.STATE_PLAYING;
+            } else if (t != null && playWhenReady) {
+                st = PlaybackState.STATE_BUFFERING;
+            } else if (t != null) {
+                st = PlaybackState.STATE_PAUSED;
+            } else {
+                st = PlaybackState.STATE_NONE;
+            }
+            b.setState(st, pos, playing ? 1f : 0f);
+            try {
+                session.setPlaybackState(b.build());
+            } catch (Exception ignored) {
+            }
 
-        MediaMetadata.Builder m = new MediaMetadata.Builder();
-        m.putString(MediaMetadata.METADATA_KEY_TITLE, t != null ? t.title : "Bluetooth Auto");
-        m.putString(MediaMetadata.METADATA_KEY_ARTIST, t != null ? t.artist : "");
-        m.putString(MediaMetadata.METADATA_KEY_ALBUM, t != null ? t.album : "");
-        m.putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : 0L);
-        try {
-            session.setMetadata(m.build());
-        } catch (Exception ignored) {
+            MediaMetadata.Builder m = new MediaMetadata.Builder();
+            m.putString(MediaMetadata.METADATA_KEY_TITLE, t != null ? t.title : "Bluetooth Auto");
+            m.putString(MediaMetadata.METADATA_KEY_ARTIST, t != null ? t.artist : "");
+            m.putString(MediaMetadata.METADATA_KEY_ALBUM, t != null ? t.album : "");
+            m.putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : 0L);
+            try {
+                session.setMetadata(m.build());
+            } catch (Exception ignored) {
+            }
         }
         notifyListeners();
     }

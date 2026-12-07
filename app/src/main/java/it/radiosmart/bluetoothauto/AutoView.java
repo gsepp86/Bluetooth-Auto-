@@ -328,6 +328,10 @@ public class AutoView extends View implements Player.Listener, BtLink.Listener {
 
     @Override
     public void onPlayerChanged() {
+        if (player.error().length() > 0) {
+            notice(player.error());
+            player.clearError();
+        }
         postInvalidate();
     }
 

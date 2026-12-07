@@ -58,6 +58,11 @@ o un'altra app prende l'audio, l'app reagisce secondo le impostazioni:
 Per l'audio servono i permessi **file audio** (Android 13+) e **notifiche**; senza il
 permesso dei file la pagina Musica mostra un avviso e nessun brano.
 
+Se la musica non parte, l'app mostra il motivo in un avviso in basso ("Lettore audio
+non disponibile", "Brano non riproducibile", "Riproduzione senza fuoco audio"): su alcune
+testate l'app radio di sistema tiene il fuoco audio, quindi Bluetooth Auto riproduce
+comunque senza fuoco e si ferma solo quando un'altra app prende davvero l'audio.
+
 ## Chiamate
 
 L'app compone il numero con `ACTION_CALL` e, se l'opzione **Chiamate su Bluetooth** e'
